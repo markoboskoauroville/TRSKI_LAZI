@@ -32,6 +32,7 @@ figure{margin:0}
 figcaption{font-family:var(--mono);font-size:10.5px;letter-spacing:.05em;color:var(--muted);margin-top:10px;line-height:1.5}
 .wide{margin-top:40px}
 .wide img{width:100%;border-radius:3px}
+.wide video{width:100%;aspect-ratio:16/9;display:block;border-radius:3px;background:#000}
 .wide.sq{max-width:640px}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
 .card{display:block;background:var(--bg);padding:24px 22px 26px;border:0;color:var(--text);transition:background .2s}
