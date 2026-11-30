@@ -1,0 +1,51 @@
+# From MANTRA_MANIFEST/workflows/cloudflare-pages.yml. Changed: project name, folder (site), no build step,
+# plus two idempotent steps that create the Pages project and attach trskilazi.markobosko.org on the first run.
+name: Deploy to Cloudflare Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check credentials are present
+        id: creds
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::notice::Cloudflare secrets not set — skipping deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create the Pages project (once)
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages project create trskilazi --production-branch main || echo "project exists"
+      - name: Deploy
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages deploy site --project-name trskilazi --branch main
+      - name: Custom domain trskilazi.markobosko.org (once)
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          A: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          api=https://api.cloudflare.com/client/v4
+          curl -s -X POST "$api/accounts/$A/pages/projects/trskilazi/domains" -H "Authorization: Bearer $T" \
+            -H "Content-Type: application/json" --data '{"name":"trskilazi.markobosko.org"}' | jq -c '{success,errors}'
+          Z=$(curl -s "$api/zones?name=markobosko.org" -H "Authorization: Bearer $T" | jq -r '.result[0].id')
+          N=$(curl -s "$api/zones/$Z/dns_records?name=trskilazi.markobosko.org" -H "Authorization: Bearer $T" | jq '.result | length')
+          if [ "$N" = "0" ]; then
+            curl -s -X POST "$api/zones/$Z/dns_records" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+              --data '{"type":"CNAME","name":"trskilazi","content":"trskilazi.pages.dev","proxied":true}' | jq -c '{success,errors}'
+          else echo "DNS record exists"; fi
